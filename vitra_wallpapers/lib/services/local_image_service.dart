@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
@@ -16,22 +17,34 @@ enum CropAspectPreset {
 }
 
 class LocalImageService {
-  /// Downloads image bytes, decodes via `package:image`, crops & resizes locally,
+  /// Downloads remote image bytes (or reads local file), applies crop, resize,
+  /// brightness/contrast/saturation/blur/dark-dimming via `package:image`,
   /// encodes as JPG, and saves to `getTemporaryDirectory()`.
   static Future<File?> downloadAndCropWallpaper({
     required String imageUrl,
+    String? localSourcePath,
     required String filePrefix,
     required CropAspectPreset preset,
     int targetWidth = 1080,
     bool applyDarkDimming = false,
+    double brightness = 1.0,
+    double contrast = 1.0,
+    double saturation = 1.0,
+    int blurRadius = 0,
   }) async {
     try {
-      final response = await http
-          .get(Uri.parse(imageUrl))
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
+      Uint8List bytes;
+      if (localSourcePath != null && File(localSourcePath).existsSync()) {
+        bytes = await File(localSourcePath).readAsBytes();
+      } else {
+        final response = await http
+            .get(Uri.parse(imageUrl))
+            .timeout(const Duration(seconds: 25));
+        if (response.statusCode != 200) return null;
+        bytes = response.bodyBytes;
+      }
 
-      final decoded = img.decodeImage(response.bodyBytes);
+      final decoded = img.decodeImage(bytes);
       if (decoded == null) return null;
 
       final srcW = decoded.width;
@@ -63,34 +76,60 @@ class LocalImageService {
         processed = img.copyResize(processed, width: targetWidth);
       }
 
-      if (applyDarkDimming) {
-        processed = img.adjustColor(processed, brightness: 0.82, contrast: 1.06);
+      final effectiveBrightness =
+          applyDarkDimming ? (brightness * 0.80) : brightness;
+
+      if (effectiveBrightness != 1.0 || contrast != 1.0 || saturation != 1.0) {
+        processed = img.adjustColor(
+          processed,
+          brightness: effectiveBrightness,
+          contrast: contrast,
+          saturation: saturation,
+        );
       }
 
-      final jpgBytes = img.encodeJpg(processed, quality: 92);
+      if (blurRadius > 0) {
+        processed = img.gaussianBlur(processed, radius: blurRadius.clamp(1, 20));
+      }
+
+      final jpgBytes = img.encodeJpg(processed, quality: 94);
+      return saveBytesToTemp(jpgBytes, filePrefix: '${filePrefix}_${preset.name}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Saves raw PNG/JPG bytes (e.g. from Vitra Studio canvas render) into temp storage.
+  static Future<File?> saveBytesToTemp(
+    List<int> bytes, {
+    required String filePrefix,
+    String extension = 'jpg',
+  }) async {
+    try {
       final tempDir = await getTemporaryDirectory();
       final outDir = Directory('${tempDir.path}/vitra_exports');
       if (!await outDir.exists()) {
         await outDir.create(recursive: true);
       }
 
+      final safePrefix = filePrefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
       final filePath =
-          '${outDir.path}/${filePrefix}_${preset.name}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          '${outDir.path}/${safePrefix}_${DateTime.now().millisecondsSinceEpoch}.$extension';
       final file = File(filePath);
-      await file.writeAsBytes(jpgBytes, flush: true);
+      await file.writeAsBytes(bytes, flush: true);
       return file;
     } catch (_) {
       return null;
     }
   }
 
-  /// Computes total size of temporary & cached image files in MB.
   static Future<double> calculateCacheSizeMB() async {
     try {
       final tempDir = await getTemporaryDirectory();
       int totalBytes = 0;
       if (await tempDir.exists()) {
-        await for (final entity in tempDir.list(recursive: true, followLinks: false)) {
+        await for (final entity
+            in tempDir.list(recursive: true, followLinks: false)) {
           if (entity is File) {
             totalBytes += await entity.length();
           }
@@ -102,7 +141,6 @@ class LocalImageService {
     }
   }
 
-  /// Clears in-memory Flutter image cache and temporary cached disk files.
   static Future<void> clearAllCache() async {
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();

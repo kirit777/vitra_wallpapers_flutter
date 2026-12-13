@@ -32,6 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _clearCache() async {
     setState(() => _clearingCache = true);
+    PexelsService.clearMemoryCache();
     await LocalImageService.clearAllCache();
     await _refreshCacheSize();
     if (!mounted) return;
@@ -46,71 +47,108 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showApiKeyDialog() {
     final appState = VitraStateScope.of(context);
-    final controller = TextEditingController(
-      text: appState.pexelsApiKey == PexelsService.defaultApiKey
-          ? ''
-          : appState.pexelsApiKey,
-    );
+    final controller = TextEditingController(text: appState.pexelsApiKey);
+    String? errorMsg;
+    bool checking = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: VitraTheme.bgElevated,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text(
-          'Pexels API Key',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Stored locally in SharedPreferences (`pexels_api_key`). Leave empty to use built-in Unsplash fallback images.',
-              style: TextStyle(color: VitraTheme.textSecondary, fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              style: const TextStyle(color: Colors.white, fontSize: 13.5),
-              decoration: InputDecoration(
-                hintText: 'Paste Pexels API key...',
-                hintStyle: const TextStyle(color: VitraTheme.textMuted),
-                filled: true,
-                fillColor: VitraTheme.surfaceCard,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: VitraTheme.bgElevated,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Text(
+            'Pexels API Key',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Stored locally in SharedPreferences (`pexels_api_key`). Leave blank to restore the built-in Pexels key.',
+                style: TextStyle(color: VitraTheme.textSecondary, fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                decoration: InputDecoration(
+                  hintText: 'Paste Pexels API key...',
+                  hintStyle: const TextStyle(color: VitraTheme.textMuted),
+                  filled: true,
+                  fillColor: VitraTheme.surfaceCard,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMsg!,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: checking ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: VitraTheme.accentBlue,
+                foregroundColor: const Color(0xFF060A13),
+              ),
+              onPressed: checking
+                  ? null
+                  : () async {
+                      final key = controller.text.trim();
+                      if (key.isEmpty) {
+                        await appState.updatePexelsApiKey('');
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        return;
+                      }
+                      setDialogState(() {
+                        checking = true;
+                        errorMsg = null;
+                      });
+                      final err = await PexelsService.verifyApiKey(key);
+                      if (err != null) {
+                        setDialogState(() {
+                          checking = false;
+                          errorMsg = err;
+                        });
+                        return;
+                      }
+                      await appState.updatePexelsApiKey(key);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Pexels API key verified & saved.'),
+                            backgroundColor: Color(0xFF16A34A),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+              child: checking
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF060A13),
+                      ),
+                    )
+                  : const Text('Verify & Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: VitraTheme.accentBlue,
-              foregroundColor: const Color(0xFF070B14),
-            ),
-            onPressed: () async {
-              await appState.updatePexelsApiKey(controller.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Pexels API key updated. Pull to refresh Discover.'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              }
-            },
-            child: const Text('Save Key'),
-          ),
-        ],
       ),
     );
   }
@@ -151,182 +189,196 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = VitraStateScope.of(context);
-    final hasCustomKey =
-        appState.pexelsApiKey.isNotEmpty &&
-        appState.pexelsApiKey != PexelsService.defaultApiKey;
 
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 112),
-        children: [
-          VitraTopHeader(
-            title: 'Settings',
-            onSearchTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SearchScreen()),
+    return VitraAmbientBackdrop(
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 116),
+          children: [
+            VitraTopHeader(
+              title: 'Settings',
+              onSearchTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SearchScreen()),
+              ),
+              onStudioTap: () => openVitraStudio(context),
             ),
-            onStudioTap: () => showVitraStudioDialog(context),
-          ),
 
-          // Vitra Studio Card
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: GlassContainer(
-              borderRadius: 22,
-              padding: const EdgeInsets.all(18),
-              color: VitraTheme.surfaceCard.withValues(alpha: 0.92),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: ScaleTap(
+                onTap: () => openVitraStudio(context),
+                child: GlassContainer(
+                  borderRadius: 24,
+                  padding: const EdgeInsets.all(20),
+                  color: VitraTheme.surfaceCard.withValues(alpha: 0.9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Vitra Studio',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
+                      const Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Vitra Studio',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(height: 3),
+                                Text(
+                                  'Generate custom 4K walls, add blur, filters & OLED dimming',
+                                  style: TextStyle(
+                                    color: VitraTheme.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
-                            SizedBox(height: 3),
-                            Text(
-                              'Unlock Spatial 4K, Live Packs & Auto-Sync',
-                              style: TextStyle(
-                                color: VitraTheme.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            color: VitraTheme.accentBlue,
+                            size: 24,
+                          ),
+                        ],
                       ),
-                      Icon(
-                        Icons.auto_awesome_rounded,
-                        color: VitraTheme.accentBlue,
+                      const SizedBox(height: 15),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: VitraTheme.accentBlue,
+                          foregroundColor: const Color(0xFF060A13),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                        onPressed: () => openVitraStudio(context),
+                        icon: const Icon(Icons.brush_rounded, size: 15),
+                        label: const Text(
+                          'Open Wallpaper Studio',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: VitraTheme.accentBlue,
-                      foregroundColor: const Color(0xFF070B14),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                    onPressed: () => showVitraStudioDialog(context),
-                    child: const Text(
-                      'Upgrade to Studio',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
 
-          const _SettingsSectionLabel('DISPLAY & DOWNLOADS'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: GlassContainer(
-              borderRadius: 22,
-              color: VitraTheme.surfaceCard.withValues(alpha: 0.9),
-              child: Column(
-                children: [
-                  _SettingsSwitchTile(
-                    title: 'Lock Screen Depth Effect',
-                    subtitle: 'Layer subject over lock screen clock',
-                    value: appState.lockScreenDepthEffect,
-                    onChanged: appState.setDepthEffect,
-                  ),
-                  const Divider(height: 1, color: VitraTheme.borderSubtle),
-                  _SettingsNavTile(
-                    title: 'Auto-Rotate & Schedules',
-                    subtitle: '${appState.activeRulesCount} active rules',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AutoRotateScreen(),
-                      ),
+            const _SettingsSectionLabel('DISPLAY & PEXELS API'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: GlassContainer(
+                borderRadius: 22,
+                color: VitraTheme.surfaceCard.withValues(alpha: 0.88),
+                child: Column(
+                  children: [
+                    _SettingsNavTile(
+                      title: 'Pexels Live API',
+                      subtitle: 'Connected • Portrait 4K Search Active',
+                      onTap: _showApiKeyDialog,
                     ),
-                  ),
-                  const Divider(height: 1, color: VitraTheme.borderSubtle),
-                  _SettingsNavTile(
-                    title: 'Download Quality',
-                    subtitle: appState.downloadQuality,
-                    onTap: _showQualityPicker,
-                  ),
-                  const Divider(height: 1, color: VitraTheme.borderSubtle),
-                  _SettingsSwitchTile(
-                    title: 'Auto-Dark Dimming',
-                    subtitle: 'Slightly dim bright wallpapers for OLED',
-                    value: appState.autoDarkDimming,
-                    onChanged: appState.setAutoDarkDimming,
-                  ),
-                  const Divider(height: 1, color: VitraTheme.borderSubtle),
-                  _SettingsNavTile(
-                    title: 'Pexels Live API Key',
-                    subtitle: hasCustomKey
-                        ? 'Connected (Live Pexels 4K)'
-                        : 'Using Unsplash Fallback • Tap to add key',
-                    onTap: _showApiKeyDialog,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const _SettingsSectionLabel('STORAGE'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: GlassContainer(
-              borderRadius: 20,
-              color: VitraTheme.surfaceCard.withValues(alpha: 0.9),
-              child: ListTile(
-                title: const Text(
-                  'Clear Preview Cache',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Removes cached images & temp local crops',
-                  style: TextStyle(color: VitraTheme.textSecondary, fontSize: 11.5),
-                ),
-                trailing: _clearingCache
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: VitraTheme.accentBlue,
-                        ),
-                      )
-                    : Text(
-                        '${_cacheSizeMB.toStringAsFixed(1)} MB',
-                        style: const TextStyle(
-                          color: VitraTheme.accentBlue,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+                    const Divider(height: 1, color: VitraTheme.borderSubtle),
+                    _SettingsSwitchTile(
+                      title: 'Bold Wallpapers Mode',
+                      subtitle: 'Enable Sensual, Glamour & Intimate vibe feeds',
+                      value: appState.boldModeEnabled,
+                      onChanged: appState.setBoldMode,
+                    ),
+                    const Divider(height: 1, color: VitraTheme.borderSubtle),
+                    _SettingsSwitchTile(
+                      title: 'Lock Screen Depth Effect',
+                      subtitle: 'Optimize framing behind Lock Screen clock',
+                      value: appState.lockScreenDepthEffect,
+                      onChanged: appState.setDepthEffect,
+                    ),
+                    const Divider(height: 1, color: VitraTheme.borderSubtle),
+                    _SettingsNavTile(
+                      title: 'Auto-Rotate & Schedules',
+                      subtitle: '${appState.activeRulesCount} active rules',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AutoRotateScreen(),
                         ),
                       ),
-                onTap: _clearingCache ? null : _clearCache,
+                    ),
+                    const Divider(height: 1, color: VitraTheme.borderSubtle),
+                    _SettingsNavTile(
+                      title: 'Download Quality',
+                      subtitle: appState.downloadQuality,
+                      onTap: _showQualityPicker,
+                    ),
+                    const Divider(height: 1, color: VitraTheme.borderSubtle),
+                    _SettingsSwitchTile(
+                      title: 'Auto-Dark Dimming',
+                      subtitle: 'Subtly dim bright wallpapers for OLED screens',
+                      value: appState.autoDarkDimming,
+                      onChanged: appState.setAutoDarkDimming,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+
+            const _SettingsSectionLabel('STORAGE'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: GlassContainer(
+                borderRadius: 20,
+                color: VitraTheme.surfaceCard.withValues(alpha: 0.88),
+                child: ListTile(
+                  title: const Text(
+                    'Clear Preview Cache',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Removes cached Pexels images & Studio temp exports',
+                    style: TextStyle(
+                      color: VitraTheme.textSecondary,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                  trailing: _clearingCache
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: VitraTheme.accentBlue,
+                          ),
+                        )
+                      : Text(
+                          '${_cacheSizeMB.toStringAsFixed(1)} MB',
+                          style: const TextStyle(
+                            color: VitraTheme.accentBlue,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                  onTap: _clearingCache ? null : _clearCache,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

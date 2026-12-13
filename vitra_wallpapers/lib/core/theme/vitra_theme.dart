@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 
 class VitraTheme {
-  static const Color bgDark = Color(0xFF06080E);
-  static const Color bgElevated = Color(0xFF0E121D);
-  static const Color surfaceGlass = Color(0xFF131826);
-  static const Color surfaceCard = Color(0xFF161C2C);
-  static const Color borderGlass = Color(0x1FFFFFFF);
-  static const Color borderSubtle = Color(0x14FFFFFF);
-  static const Color accentBlue = Color(0xFF8AB4F8);
-  static const Color accentBlueStrong = Color(0xFF6B9CF6);
-  static const Color textPrimary = Color(0xFFF4F7FF);
-  static const Color textSecondary = Color(0xFF94A0B8);
-  static const Color textMuted = Color(0xFF647087);
-  static const Color successGreen = Color(0xFF5CE1A6);
+  static const Color bgDark = Color(0xFF05070D);
+  static const Color bgElevated = Color(0xFF0B0F1A);
+  static const Color surfaceGlass = Color(0xFF111625);
+  static const Color surfaceCard = Color(0xFF141B2D);
+  static const Color borderGlass = Color(0x26FFFFFF);
+  static const Color borderSubtle = Color(0x16FFFFFF);
+  static const Color accentBlue = Color(0xFF7CB2FF);
+  static const Color accentBlueStrong = Color(0xFF538DFF);
+  static const Color accentViolet = Color(0xFF9B7BFF);
+  static const Color textPrimary = Color(0xFFF6F8FF);
+  static const Color textSecondary = Color(0xFF99A6C2);
+  static const Color textMuted = Color(0xFF63708A);
+  static const Color successGreen = Color(0xFF4ADE80);
 
   static ThemeData get darkTheme {
     return ThemeData(
@@ -21,9 +22,9 @@ class VitraTheme {
       scaffoldBackgroundColor: bgDark,
       colorScheme: const ColorScheme.dark(
         primary: accentBlue,
-        secondary: accentBlueStrong,
+        secondary: accentViolet,
         surface: surfaceGlass,
-        onPrimary: Color(0xFF080C16),
+        onPrimary: Color(0xFF060A13),
         onSurface: textPrimary,
       ),
       fontFamily: 'SF Pro Display',
@@ -35,20 +36,20 @@ class VitraTheme {
           color: textPrimary,
           fontSize: 22,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
+          letterSpacing: -0.5,
         ),
         iconTheme: IconThemeData(color: textPrimary),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.selected)
-              ? const Color(0xFF090D16)
+              ? const Color(0xFF060A13)
               : textSecondary;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.selected)
               ? accentBlue
-              : const Color(0xFF232B3D);
+              : const Color(0xFF222B40);
         }),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
       ),

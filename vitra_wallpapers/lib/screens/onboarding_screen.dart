@@ -17,21 +17,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const _pages = [
     _OnboardingData(
-      badge: '4K & Live Motion',
-      title: 'Curated Packs That\nMove With You',
+      badge: 'Pexels 4K & Bold Vibes',
+      title: 'Curated Vibes That\nTransform Your Screen',
       subtitle:
-          'Explore hand-picked 4K collections, liquid glass refractions, anime worlds, and dark minimal spatial packs.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=800&auto=format&fit=crop',
+          'Mix multiple vibe keywords, adjust keyword intensity, or switch into Bold Mode for glamorous portrait wallpapers.',
+      gradientColors: [Color(0xFF1E1B4B), Color(0xFF0F172A), Color(0xFF05070D)],
+      glowColor: Color(0xFF7CB2FF),
+      icon: Icons.auto_awesome_rounded,
       cta: 'Next',
     ),
     _OnboardingData(
-      badge: 'Depth Effect & Preview',
-      title: 'Preview Behind\nYour Lock Screen',
+      badge: 'Vitra Studio & Live Preview',
+      title: 'Preview & Apply Directly\nTo Your Lock Screen',
       subtitle:
-          'Test every wallpaper behind your live lock screen clock and home layout before saving or scheduling auto-rotate.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop',
+          'Test behind your real clock layout, fine-tune blur or OLED dimming in Studio, and apply directly to Home or Lock Screen.',
+      gradientColors: [Color(0xFF3B0726), Color(0xFF140A1E), Color(0xFF05070D)],
+      glowColor: Color(0xFFFF4D7D),
+      icon: Icons.wallpaper_rounded,
       cta: 'Get Started',
     ),
   ];
@@ -68,26 +70,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             controller: _pageController,
             itemCount: _pages.length,
             onPageChanged: (idx) => setState(() => _pageIndex = idx),
-            itemBuilder: (_, idx) => VitraCachedImage(
-              imageUrl: _pages[idx].imageUrl,
-              fit: BoxFit.cover,
-            ),
-          ),
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.45, 1.0],
-                  colors: [
-                    Colors.black.withValues(alpha: 0.35),
-                    Colors.transparent,
-                    VitraTheme.bgDark.withValues(alpha: 0.94),
-                  ],
+            itemBuilder: (_, idx) {
+              final page = _pages[idx];
+              return Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: page.gradientColors,
+                  ),
                 ),
-              ),
-            ),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 220),
+                    child: Container(
+                      width: 180,
+                      height: 180,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            page.glowColor.withValues(alpha: 0.38),
+                            page.glowColor.withValues(alpha: 0.08),
+                            Colors.transparent,
+                          ],
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
+                      ),
+                      child: Icon(page.icon, size: 64, color: Colors.white),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           SafeArea(
             child: Padding(
@@ -97,13 +114,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      GestureDetector(
+                      ScaleTap(
                         onTap: _finishOnboarding,
                         child: GlassContainer(
                           borderRadius: 99,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
+                            horizontal: 15,
+                            vertical: 8,
                           ),
                           color: Colors.black.withValues(alpha: 0.42),
                           child: const Text(
@@ -120,33 +137,36 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                   const Spacer(),
                   GlassContainer(
-                    borderRadius: 28,
-                    padding: const EdgeInsets.all(22),
-                    blur: 24,
-                    color: const Color(0xFF101522).withValues(alpha: 0.84),
+                    borderRadius: 30,
+                    padding: const EdgeInsets.all(24),
+                    blur: 26,
+                    color: const Color(0xFF0C111E).withValues(alpha: 0.86),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
+                            horizontal: 11,
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: VitraTheme.accentBlue.withValues(alpha: 0.18),
+                            color: current.glowColor.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: current.glowColor.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Text(
                             current.badge,
-                            style: const TextStyle(
-                              color: VitraTheme.accentBlue,
+                            style: TextStyle(
+                              color: current.glowColor,
                               fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 15),
                         AnimatedSwitcher(
                           duration: const Duration(milliseconds: 300),
                           child: Text(
@@ -154,10 +174,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             key: ValueKey(current.title),
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 26,
-                              height: 1.18,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
+                              fontSize: 27,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.7,
                             ),
                           ),
                         ),
@@ -170,11 +190,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             style: const TextStyle(
                               color: VitraTheme.textSecondary,
                               fontSize: 13.5,
-                              height: 1.45,
+                              height: 1.48,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 24),
                         Row(
                           children: [
                             Row(
@@ -183,11 +203,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 return AnimatedContainer(
                                   duration: const Duration(milliseconds: 260),
                                   margin: const EdgeInsets.only(right: 6),
-                                  width: active ? 22 : 7,
+                                  width: active ? 24 : 7,
                                   height: 7,
                                   decoration: BoxDecoration(
                                     color: active
-                                        ? VitraTheme.accentBlue
+                                        ? current.glowColor
                                         : Colors.white.withValues(alpha: 0.28),
                                     borderRadius: BorderRadius.circular(99),
                                   ),
@@ -197,11 +217,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             const Spacer(),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: VitraTheme.accentBlue,
-                                foregroundColor: const Color(0xFF070B14),
+                                backgroundColor: current.glowColor,
+                                foregroundColor: _pageIndex == 1
+                                    ? Colors.white
+                                    : const Color(0xFF060A13),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 22,
-                                  vertical: 12,
+                                  horizontal: 24,
+                                  vertical: 13,
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(99),
@@ -223,7 +245,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   Text(
                                     current.cta,
                                     style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w800,
                                       fontSize: 14,
                                     ),
                                   ),
@@ -253,14 +275,18 @@ class _OnboardingData {
   final String badge;
   final String title;
   final String subtitle;
-  final String imageUrl;
+  final List<Color> gradientColors;
+  final Color glowColor;
+  final IconData icon;
   final String cta;
 
   const _OnboardingData({
     required this.badge,
     required this.title,
     required this.subtitle,
-    required this.imageUrl,
+    required this.gradientColors,
+    required this.glowColor,
+    required this.icon,
     required this.cta,
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'core/theme/vitra_theme.dart';
 import 'screens/splash_screen.dart';
 import 'services/app_state_service.dart';
+import 'services/auto_rotate_engine.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,7 @@ Future<void> main() async {
 
   final appState = AppStateService();
   await appState.init();
+  AutoRotateEngine.instance.attach(appState);
 
   runApp(VitraApp(appState: appState));
 }

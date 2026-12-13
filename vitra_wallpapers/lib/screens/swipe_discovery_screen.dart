@@ -7,7 +7,9 @@ import '../widgets/glass_components.dart';
 import 'wallpaper_preview_screen.dart';
 
 class SwipeDiscoveryScreen extends StatefulWidget {
-  const SwipeDiscoveryScreen({super.key});
+  final bool initialBoldMode;
+
+  const SwipeDiscoveryScreen({super.key, this.initialBoldMode = false});
 
   @override
   State<SwipeDiscoveryScreen> createState() => _SwipeDiscoveryScreenState();
@@ -17,24 +19,27 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
   final PageController _pageController = PageController();
   List<WallpaperItem> _items = [];
   bool _loading = true;
+  late bool _boldMode;
 
   @override
   void initState() {
     super.initState();
+    _boldMode = widget.initialBoldMode;
     _loadRandomFeed();
   }
 
   Future<void> _loadRandomFeed() async {
     setState(() => _loading = true);
-    // Random discovery: passes page = Random().nextInt(35) + 1
-    final results = await PexelsService.fetchWallpapers(
-      query: 'vertical aesthetic dark wallpaper 4k',
-      categoryLabel: 'Random Drop',
+    final res = await PexelsService.fetchPhotos(
+      query: _boldMode
+          ? 'sensual theme Sensual Glamour Portrait'
+          : 'dark aesthetic neon portrait',
+      categoryLabel: _boldMode ? 'Bold' : 'Random Drop',
       randomDiscovery: true,
     );
     if (!mounted) return;
     setState(() {
-      _items = results;
+      _items = res.items;
       _loading = false;
     });
   }
@@ -48,6 +53,8 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = VitraStateScope.of(context);
+    final accent =
+        _boldMode ? const Color(0xFFFF4D7D) : VitraTheme.accentBlue;
 
     return Scaffold(
       backgroundColor: VitraTheme.bgDark,
@@ -55,9 +62,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
         fit: StackFit.expand,
         children: [
           if (_loading)
-            const Center(
-              child: CircularProgressIndicator(color: VitraTheme.accentBlue),
-            )
+            Center(child: CircularProgressIndicator(color: accent))
           else
             PageView.builder(
               controller: _pageController,
@@ -69,7 +74,6 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    // Portrait swipe cards use photo['src']['portrait']
                     VitraCachedImage(
                       imageUrl: item.portraitUrl,
                       fit: BoxFit.cover,
@@ -95,7 +99,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
                       child: GlassContainer(
                         borderRadius: 24,
                         padding: const EdgeInsets.all(16),
-                        color: const Color(0xFF0E1320).withValues(alpha: 0.82),
+                        color: const Color(0xFF0E1320).withValues(alpha: 0.84),
                         child: Row(
                           children: [
                             Expanded(
@@ -115,7 +119,9 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Swipe up for more • ${item.photographer}',
+                                    'by ${item.photographer} • Swipe up',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: VitraTheme.textSecondary,
                                       fontSize: 12,
@@ -131,14 +137,16 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
                                     ? Icons.favorite_rounded
                                     : Icons.favorite_border_rounded,
                                 color: liked
-                                    ? const Color(0xFFFF6B81)
+                                    ? const Color(0xFFFF5E7E)
                                     : Colors.white,
                               ),
                             ),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: VitraTheme.accentBlue,
-                                foregroundColor: const Color(0xFF070B14),
+                                backgroundColor: accent,
+                                foregroundColor: _boldMode
+                                    ? Colors.white
+                                    : const Color(0xFF060A13),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(99),
                                 ),
@@ -170,7 +178,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Row(
                 children: [
-                  GestureDetector(
+                  ScaleTap(
                     onTap: () => Navigator.pop(context),
                     child: GlassContainer(
                       borderRadius: 99,
@@ -184,7 +192,42 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
                     ),
                   ),
                   const Spacer(),
-                  GestureDetector(
+                  ScaleTap(
+                    onTap: () {
+                      setState(() => _boldMode = !_boldMode);
+                      _loadRandomFeed();
+                    },
+                    child: GlassContainer(
+                      borderRadius: 99,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 9,
+                      ),
+                      color: _boldMode
+                          ? const Color(0xFFE11D48).withValues(alpha: 0.85)
+                          : Colors.black.withValues(alpha: 0.48),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.local_fire_department_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            'Bold',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ScaleTap(
                     onTap: _loadRandomFeed,
                     child: GlassContainer(
                       borderRadius: 99,
@@ -193,16 +236,16 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
                         vertical: 9,
                       ),
                       color: Colors.black.withValues(alpha: 0.48),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(
                             Icons.shuffle_rounded,
                             size: 15,
-                            color: VitraTheme.accentBlue,
+                            color: accent,
                           ),
-                          SizedBox(width: 6),
-                          Text(
-                            'Shuffle Feed',
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Shuffle',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 12.5,

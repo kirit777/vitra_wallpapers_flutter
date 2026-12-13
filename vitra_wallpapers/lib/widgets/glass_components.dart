@@ -4,7 +4,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../core/theme/vitra_theme.dart';
 import '../models/wallpaper_model.dart';
+import '../screens/studio_screen.dart';
 
+/// Multi-layered Apple-inspired Liquid Glass surface with directional specular sheen
 class GlassContainer extends StatelessWidget {
   final Widget child;
   final double borderRadius;
@@ -18,13 +20,14 @@ class GlassContainer extends StatelessWidget {
     required this.child,
     this.borderRadius = 22,
     this.padding,
-    this.blur = 18,
+    this.blur = 20,
     this.color,
     this.borderColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final baseColor = color ?? VitraTheme.surfaceGlass.withValues(alpha: 0.72);
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: BackdropFilter(
@@ -32,15 +35,107 @@ class GlassContainer extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: color ?? VitraTheme.surfaceGlass.withValues(alpha: 0.78),
             borderRadius: BorderRadius.circular(borderRadius),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(Colors.white.withValues(alpha: 0.10), baseColor),
+                baseColor,
+                Color.alphaBlend(Colors.black.withValues(alpha: 0.18), baseColor),
+              ],
+            ),
             border: Border.all(
               color: borderColor ?? VitraTheme.borderGlass,
-              width: 1,
+              width: 0.9,
             ),
           ),
           child: child,
         ),
+      ),
+    );
+  }
+}
+
+/// Subtle ambient background glow behind Liquid Glass surfaces
+class VitraAmbientBackdrop extends StatelessWidget {
+  final Widget child;
+  const VitraAmbientBackdrop({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: VitraTheme.bgDark),
+        Positioned(
+          top: -120,
+          left: -60,
+          child: Container(
+            width: 300,
+            height: 300,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  VitraTheme.accentBlueStrong.withValues(alpha: 0.14),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 90,
+          right: -100,
+          child: Container(
+            width: 260,
+            height: 260,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  VitraTheme.accentViolet.withValues(alpha: 0.10),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+/// Tactile press-down micro-animation for commercial polish
+class ScaleTap extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+
+  const ScaleTap({super.key, required this.child, required this.onTap});
+
+  @override
+  State<ScaleTap> createState() => _ScaleTapState();
+}
+
+class _ScaleTapState extends State<ScaleTap> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 130),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
       ),
     );
   }
@@ -77,8 +172,8 @@ class VitraCachedImage extends StatelessWidget {
         fit: fit,
         width: double.infinity,
         height: double.infinity,
-        fadeInDuration: const Duration(milliseconds: 260),
-        placeholder: (context, url) => const _PulsePlaceholder(),
+        fadeInDuration: const Duration(milliseconds: 280),
+        placeholder: (context, url) => const ShimmerBox(),
         errorWidget: (context, url, error) => Container(
           color: VitraTheme.surfaceCard,
           alignment: Alignment.center,
@@ -98,14 +193,14 @@ class VitraCachedImage extends StatelessWidget {
   }
 }
 
-class _PulsePlaceholder extends StatefulWidget {
-  const _PulsePlaceholder();
+class ShimmerBox extends StatefulWidget {
+  const ShimmerBox({super.key});
 
   @override
-  State<_PulsePlaceholder> createState() => _PulsePlaceholderState();
+  State<ShimmerBox> createState() => _ShimmerBoxState();
 }
 
-class _PulsePlaceholderState extends State<_PulsePlaceholder>
+class _ShimmerBoxState extends State<ShimmerBox>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
@@ -114,8 +209,8 @@ class _PulsePlaceholderState extends State<_PulsePlaceholder>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
   }
 
   @override
@@ -129,11 +224,18 @@ class _PulsePlaceholderState extends State<_PulsePlaceholder>
     return AnimatedBuilder(
       animation: _controller,
       builder: (_, __) {
+        final slide = -1.0 + (_controller.value * 3.0);
         return Container(
-          color: Color.lerp(
-            const Color(0xFF111624),
-            const Color(0xFF1A2236),
-            _controller.value,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(slide - 1.0, -0.3),
+              end: Alignment(slide, 0.3),
+              colors: const [
+                Color(0xFF0E1320),
+                Color(0xFF1A2338),
+                Color(0xFF0E1320),
+              ],
+            ),
           ),
         );
       },
@@ -158,16 +260,16 @@ class VitraTopHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
       child: Row(
         children: [
           Text(
             title,
             style: const TextStyle(
               color: VitraTheme.textPrimary,
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.6,
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.8,
             ),
           ),
           const Spacer(),
@@ -175,32 +277,53 @@ class VitraTopHeader extends StatelessWidget {
             extraAction!,
             const SizedBox(width: 8),
           ],
-          _CircleGlassIconButton(
-            icon: Icons.search_rounded,
+          ScaleTap(
             onTap: onSearchTap,
+            child: GlassContainer(
+              borderRadius: 99,
+              padding: const EdgeInsets.all(9),
+              color: VitraTheme.surfaceCard.withValues(alpha: 0.78),
+              child: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: VitraTheme.textPrimary,
+              ),
+            ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
+          ScaleTap(
             onTap: onStudioTap,
-            child: GlassContainer(
-              borderRadius: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              color: VitraTheme.surfaceCard.withValues(alpha: 0.88),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(99),
+                gradient: const LinearGradient(
+                  colors: [VitraTheme.accentBlue, VitraTheme.accentViolet],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: VitraTheme.accentBlue.withValues(alpha: 0.28),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     Icons.auto_awesome_rounded,
-                    size: 13,
-                    color: VitraTheme.accentBlue,
+                    size: 13.5,
+                    color: Color(0xFF060A13),
                   ),
                   SizedBox(width: 5),
                   Text(
                     'Studio',
                     style: TextStyle(
-                      color: VitraTheme.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF060A13),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
                     ),
                   ),
                 ],
@@ -208,26 +331,6 @@ class VitraTopHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CircleGlassIconButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _CircleGlassIconButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: GlassContainer(
-        borderRadius: 99,
-        padding: const EdgeInsets.all(8),
-        color: VitraTheme.surfaceCard.withValues(alpha: 0.85),
-        child: Icon(icon, size: 18, color: VitraTheme.textPrimary),
       ),
     );
   }
@@ -251,22 +354,31 @@ class WallpaperGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return ScaleTap(
       onTap: onTap,
       child: Hero(
         tag: '${heroTagPrefix}_${item.id}',
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(22),
             color: VitraTheme.surfaceCard,
-            border: Border.all(color: VitraTheme.borderSubtle),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.11)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.42),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             fit: StackFit.expand,
             children: [
               VitraCachedImage(
-                imageUrl: item.large2xUrl,
+                imageUrl: item.portraitUrl.isNotEmpty
+                    ? item.portraitUrl
+                    : item.large2xUrl,
                 localFilePath: item.localFilePath,
                 fit: BoxFit.cover,
               ),
@@ -276,30 +388,59 @@ class WallpaperGridCard extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: const [0.45, 1.0],
+                      stops: const [0.0, 0.35, 0.62, 1.0],
                       colors: [
+                        Colors.black.withValues(alpha: 0.22),
                         Colors.transparent,
-                        Colors.black.withValues(alpha: 0.82),
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.88),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 10,
+                left: 10,
+                child: GlassContainer(
+                  borderRadius: 99,
+                  blur: 10,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                  color: Colors.black.withValues(alpha: 0.42),
+                  child: Text(
+                    item.resolutionLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
                     ),
                   ),
                 ),
               ),
               if (onLikeTap != null)
                 Positioned(
-                  top: 10,
-                  right: 10,
+                  top: 8,
+                  right: 8,
                   child: GestureDetector(
                     onTap: onLikeTap,
                     child: GlassContainer(
                       borderRadius: 99,
-                      padding: const EdgeInsets.all(6),
-                      blur: 10,
+                      padding: const EdgeInsets.all(6.5),
+                      blur: 12,
                       color: Colors.black.withValues(alpha: 0.42),
-                      child: Icon(
-                        isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        size: 16,
-                        color: isLiked ? const Color(0xFFFF6B81) : Colors.white,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        transitionBuilder: (child, anim) =>
+                            ScaleTransition(scale: anim, child: child),
+                        child: Icon(
+                          isLiked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          key: ValueKey(isLiked),
+                          size: 15,
+                          color: isLiked ? const Color(0xFFFF5E7E) : Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -321,18 +462,19 @@ class WallpaperGridCard extends StatelessWidget {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.2,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.25,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${item.category} • ${item.resolutionLabel}',
+                        item.category,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: VitraTheme.textSecondary,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.72),
                           fontSize: 11,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -347,113 +489,15 @@ class WallpaperGridCard extends StatelessWidget {
   }
 }
 
-void showVitraStudioDialog(BuildContext context) {
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.all(16),
-      child: GlassContainer(
-        borderRadius: 28,
-        padding: const EdgeInsets.all(24),
-        color: VitraTheme.bgElevated.withValues(alpha: 0.96),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: VitraTheme.accentBlue.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: VitraTheme.accentBlue,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Vitra Studio',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: VitraTheme.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        'Spatial 4K • Live Depth • Unlimited Schedules',
-                        style: TextStyle(fontSize: 12, color: VitraTheme.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            const _StudioFeatureRow(text: 'Uncompressed 4K & OLED Dark editions'),
-            const _StudioFeatureRow(text: 'Unlimited Day & Time Auto-Rotate rules'),
-            const _StudioFeatureRow(text: 'Offline local cropping & dark dimming exports'),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: VitraTheme.accentBlue,
-                  foregroundColor: const Color(0xFF070B14),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Vitra Studio preview unlocked for this session.'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                child: const Text(
-                  'Activate Studio Preview',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+/// Opens the full interactive Vitra Studio (Generator + Wallpaper Editor)
+void openVitraStudio(BuildContext context, {WallpaperItem? initialWallpaper}) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => StudioScreen(initialWallpaper: initialWallpaper),
     ),
   );
 }
 
-class _StudioFeatureRow extends StatelessWidget {
-  final String text;
-  const _StudioFeatureRow({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          const Icon(Icons.check_circle_rounded, size: 18, color: VitraTheme.accentBlue),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(color: VitraTheme.textPrimary, fontSize: 13.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+/// Backward-compatible alias so all existing screens open the full Studio directly
+void showVitraStudioDialog(BuildContext context) => openVitraStudio(context);

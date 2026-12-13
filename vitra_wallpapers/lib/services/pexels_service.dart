@@ -4,255 +4,295 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/wallpaper_model.dart';
 
+class PexelsFetchResponse {
+  final List<WallpaperItem> items;
+  final int page;
+  final int totalPages;
+  final int totalResults;
+  final String? error;
+
+  const PexelsFetchResponse({
+    required this.items,
+    required this.page,
+    required this.totalPages,
+    required this.totalResults,
+    this.error,
+  });
+
+  bool get hasMore => page < totalPages && items.isNotEmpty;
+}
+
 class PexelsService {
-  static const String defaultApiKey = 'YOUR_PEXELS_API_KEY';
-  static const String apiKeyPrefKey = 'pexely7rBIvKfoLGSCqcwTUson4pU687JqoSS9N2xHMWboQO0luWlGIbcr707s_api_key';
+  static const int pageSize = 20;
+  static const String defaultApiKey =
+      'y7rBIvKfoLGSCqcwTUson4pU687JqoSS9N2xHMWboQO0luWlGIbcr707';
+  static const String apiKeyPrefKey = 'pexels_api_key';
 
   static final Random _random = Random();
+  static final Map<String, PexelsFetchResponse> _memoryCache = {};
 
   static const List<String> discoverCategories = [
     'All',
-    'Liquid Glass',
-    'Anime',
-    'Marvel',
+    'Bold',
     'Cyberpunk',
+    'Cars',
+    'Anime',
+    'Heroes',
+    'Gaming',
+    'AMOLED',
+    'Nature',
+    'Space',
     'Minimal',
-    'Aurora',
   ];
+
+  /// Bold wallpaper keywords matching the Vibe Gallery search architecture
+  static const List<String> boldKeywords = [
+    'Sensual',
+    'Glamour',
+    'Intimate',
+    'Passion',
+    'Allure',
+    'Portrait',
+    'Boudoir',
+    'Elegance',
+    'Romantic',
+    'Nightlife',
+  ];
+
+  /// Multi-select vibe keywords per category so users can mix keywords + intensity
+  static const Map<String, List<String>> categoryKeywords = {
+    'All': [
+      'Aesthetic',
+      'Neon',
+      'Dark',
+      'Portrait',
+      'Cyberpunk',
+      'Luxury',
+      'Mountains',
+      'Galaxy',
+      'Minimal',
+      'Nightlife',
+    ],
+    'Bold': boldKeywords,
+    'Cyberpunk': [
+      'Cyberpunk',
+      'Neon',
+      'Night',
+      'Rain',
+      'Futuristic',
+      'Synthwave',
+      'Street',
+      'Purple',
+      'City',
+    ],
+    'Cars': [
+      'Supercar',
+      'Porsche',
+      'Sports Car',
+      'Lamborghini',
+      'Ferrari',
+      'Night',
+      'Neon',
+      'Luxury',
+      'Drift',
+    ],
+    'Anime': [
+      'Tokyo',
+      'Neon',
+      'Japan',
+      'Shibuya',
+      'Lantern',
+      'Night',
+      'Cherry Blossom',
+      'Cosplay',
+      'Rain',
+    ],
+    'Heroes': [
+      'Cosplay',
+      'Superhero',
+      'Dark',
+      'Lightning',
+      'City Night',
+      'Mask',
+      'Dramatic',
+      'Action',
+      'Comic',
+    ],
+    'Gaming': [
+      'Gaming',
+      'Neon',
+      'RGB',
+      'Setup',
+      'Esports',
+      'Controller',
+      'Arcade',
+      'Cyber',
+      'Dark',
+    ],
+    'AMOLED': [
+      'Black',
+      'Dark',
+      'Shadow',
+      'Minimal',
+      'Neon',
+      'Moon',
+      'Abstract',
+      'Smoke',
+      'Obsidian',
+    ],
+    'Nature': [
+      'Aurora',
+      'Mountains',
+      'Forest',
+      'Waterfall',
+      'Misty',
+      'Ocean',
+      'Sunset',
+      'Alpine',
+      'Night Sky',
+    ],
+    'Space': [
+      'Galaxy',
+      'Nebula',
+      'Milky Way',
+      'Stars',
+      'Astronaut',
+      'Moon',
+      'Cosmos',
+      'Night',
+      'Eclipse',
+    ],
+    'Minimal': [
+      'Minimal',
+      'Architecture',
+      'Monochrome',
+      'Shadow',
+      'Geometric',
+      'Clean',
+      'Pastel',
+      'Fog',
+    ],
+  };
 
   static const List<WallpaperPack> curatedPacks = [
     WallpaperPack(
-      id: 'anime_worlds',
-      title: 'Anime Worlds',
-      subtitle: '24 Animated & Neon Scenes',
-      query: 'neon tokyo night anime aesthetic',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800&auto=format&fit=crop',
+      id: 'bold_glamour',
+      title: 'Bold & Glamour',
+      subtitle: 'Sensual · Glamour · Intimate · Boudoir',
+      query: 'sensual theme Sensual Glamour',
+      isBold: true,
+      accentHex: 0xFFE11D48,
+      secondaryHex: 0xFF7C3AED,
     ),
     WallpaperPack(
-      id: 'marvel_heroes',
-      title: 'Marvel & Heroes',
-      subtitle: '18 Cosmic & Dark Editions',
-      query: 'cosmic galaxy nebula dark hero',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&auto=format&fit=crop',
+      id: 'midnight_allure',
+      title: 'Midnight Allure',
+      subtitle: 'Passion · Allure · Romantic · Nightlife',
+      query: 'sensual theme Passion Allure Nightlife',
+      isBold: true,
+      accentHex: 0xFFDB2777,
+      secondaryHex: 0xFF1E1B4B,
     ),
     WallpaperPack(
-      id: 'cyberpunk_scifi',
-      title: 'Cyberpunk & Sci-Fi',
-      subtitle: '32 Neon & Futuristic 4K',
-      query: 'cyberpunk neon city dark rain',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=800&auto=format&fit=crop',
+      id: 'cyberpunk_neon',
+      title: 'Cyberpunk & Neon',
+      subtitle: 'Neon rain, synthwave & futuristic nights',
+      query: 'cyberpunk neon night city',
+      accentHex: 0xFF8B5CF6,
+      secondaryHex: 0xFF06B6D4,
+    ),
+    WallpaperPack(
+      id: 'supercars_night',
+      title: 'Supercars & Night Drive',
+      subtitle: 'Porsche, Lamborghini, Ferrari & JDM',
+      query: 'supercar sports car night',
+      accentHex: 0xFFF59E0B,
+      secondaryHex: 0xFF1E293B,
+    ),
+    WallpaperPack(
+      id: 'tokyo_vibes',
+      title: 'Tokyo & Japan Night',
+      subtitle: 'Shibuya neon, lanterns & rainy alleys',
+      query: 'tokyo neon night japan street',
+      accentHex: 0xFFEC4899,
+      secondaryHex: 0xFF3B82F6,
+    ),
+    WallpaperPack(
+      id: 'amoled_pitch',
+      title: 'True AMOLED Dark',
+      subtitle: 'Deep black shadows & glowing contrasts',
+      query: 'dark black abstract minimal',
+      accentHex: 0xFF334155,
+      secondaryHex: 0xFF020617,
     ),
     WallpaperPack(
       id: 'nature_aurora',
       title: 'Nature & Aurora',
-      subtitle: '28 4K Landscapes',
-      query: 'northern lights aurora night sky',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&auto=format&fit=crop',
+      subtitle: 'Northern lights, misty peaks & night skies',
+      query: 'aurora mountains night landscape',
+      accentHex: 0xFF10B981,
+      secondaryHex: 0xFF0F172A,
     ),
     WallpaperPack(
-      id: 'optical_glass',
-      title: 'Optical Glass Series',
-      subtitle: '20 Liquid 4K Wallpapers',
-      query: 'abstract liquid glass 3d dark',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop',
-    ),
-    WallpaperPack(
-      id: 'nordic_minimal',
-      title: 'Nordic Minimal',
-      subtitle: '16 Architectural Studies',
-      query: 'minimal fog monolith architecture',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop',
-    ),
-    WallpaperPack(
-      id: 'obsidian_mercury',
-      title: 'Obsidian & Mercury',
-      subtitle: '18 OLED Dark Abstracts',
-      query: 'black liquid metal abstract wave',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=800&auto=format&fit=crop',
-    ),
-    WallpaperPack(
-      id: 'chromatic_refractions',
-      title: 'Chromatic Refractions',
-      subtitle: '22 Prism & Light Renders',
-      query: 'prism light refraction dark glass',
-      fallbackCoverUrl:
-          'https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=800&auto=format&fit=crop',
+      id: 'space_odyssey',
+      title: 'Space Odyssey',
+      subtitle: 'Galaxies, nebulae & deep starfields',
+      query: 'galaxy nebula milky way stars',
+      accentHex: 0xFF6366F1,
+      secondaryHex: 0xFF090814,
     ),
   ];
 
-  static final List<WallpaperItem> _fallbackWallpapers = [
-    const WallpaperItem(
-      id: 'fb_amber_fluidity',
-      title: 'Amber Fluidity',
-      category: 'Liquid Glass',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_tokyo_twilight',
-      title: 'Tokyo Twilight',
-      category: 'Anime',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_multiverse_core',
-      title: 'Multiverse Core',
-      category: 'Marvel',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_liquid_prism',
-      title: 'Liquid Prism',
-      category: 'Liquid Glass',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_frost_glass',
-      title: 'Frost Glass',
-      category: 'Minimal',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1557672172-298e090bd0f1?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_neon_rain',
-      title: 'Neon Rain',
-      category: 'Cyberpunk',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_arctic_aurora',
-      title: 'Arctic Aurora',
-      category: 'Aurora',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_nordic_monolith',
-      title: 'Nordic Monolith',
-      category: 'Minimal',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_zen_halo',
-      title: 'Zen Halo',
-      category: 'Liquid Glass',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_deep_nebula',
-      title: 'Deep Nebula',
-      category: 'Marvel',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_obsidian_wave',
-      title: 'Obsidian Wave',
-      category: 'Liquid Glass',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=800&auto=format&fit=crop',
-    ),
-    const WallpaperItem(
-      id: 'fb_cyber_alley',
-      title: 'Cyber Alley',
-      category: 'Cyberpunk',
-      photographer: 'Vitra Studio',
-      large2xUrl:
-          'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=800&auto=format&fit=crop',
-      portraitUrl:
-          'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=800&auto=format&fit=crop',
-      mediumUrl:
-          'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=800&auto=format&fit=crop',
-    ),
-  ];
+  static List<String> keywordsFor(String category, {bool boldMode = false}) {
+    if (boldMode || category == 'Bold') return boldKeywords;
+    return categoryKeywords[category] ?? categoryKeywords['All']!;
+  }
 
-  static String mapCategoryToQuery(String category) {
-    switch (category) {
-      case 'All':
-        return 'dark abstract liquid glass 4k wallpaper';
-      case 'Liquid Glass':
-        return 'liquid glass 3d abstract dark';
-      case 'Anime':
-        return 'tokyo neon night aesthetic';
-      case 'Marvel':
-        return 'galaxy nebula dark space';
-      case 'Cyberpunk':
-        return 'cyberpunk neon city rain';
-      case 'Minimal':
-        return 'dark minimal architecture fog';
-      case 'Aurora':
-        return 'northern lights aurora borealis';
-      default:
-        return category;
+  static Set<String> defaultSelectedKeywords(
+    String category, {
+    bool boldMode = false,
+  }) {
+    if (boldMode || category == 'Bold') {
+      return {'Sensual', 'Glamour'};
     }
+    final list = keywordsFor(category);
+    return list.take(2).toSet();
+  }
+
+  /// Combines base theme + selected keywords (capped by intensity slider) + custom text,
+  /// using the exact Vibe Gallery query strategy for crisp Pexels results.
+  static String buildCombinedQuery({
+    required String category,
+    required Set<String> selectedKeywords,
+    required int intensity,
+    required String customText,
+    required bool boldMode,
+  }) {
+    final custom = customText.trim();
+    final terms = selectedKeywords.take(intensity.clamp(1, 5)).toList();
+    final isBold = boldMode || category == 'Bold';
+
+    final String baseTheme = isBold
+        ? 'sensual theme'
+        : switch (category) {
+            'All' => 'dark aesthetic',
+            'Cyberpunk' => 'cyberpunk',
+            'Cars' => 'supercar',
+            'Anime' => 'tokyo neon',
+            'Heroes' => 'dramatic portrait',
+            'Gaming' => 'gaming neon',
+            'AMOLED' => 'dark black',
+            'Nature' => 'moody nature',
+            'Space' => 'space galaxy',
+            'Minimal' => 'minimal',
+            _ => category.toLowerCase(),
+          };
+
+    final keywordPart = [...terms, if (custom.isNotEmpty) custom].join(' ');
+    if (keywordPart.isEmpty) {
+      return isBold ? 'sensual theme portrait' : '$baseTheme wallpaper';
+    }
+    return '$baseTheme $keywordPart';
   }
 
   static Future<String> getApiKey() async {
@@ -264,89 +304,121 @@ class PexelsService {
     return defaultApiKey;
   }
 
-  static Future<List<WallpaperItem>> fetchWallpapers({
+  static void clearMemoryCache() => _memoryCache.clear();
+
+  static Future<String?> verifyApiKey(String key) async {
+    final clean = key.trim();
+    if (clean.isEmpty) return 'Please enter a valid Pexels API key.';
+    try {
+      final uri = Uri.https('api.pexels.com', '/v1/search', {
+        'query': 'portrait',
+        'page': '1',
+        'per_page': '1',
+      });
+      final res = await http
+          .get(uri, headers: {'Authorization': clean})
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode == 200) return null;
+      if (res.statusCode == 401) return 'Invalid Pexels API key (HTTP 401).';
+      if (res.statusCode == 429) return 'Pexels rate limit hit (HTTP 429).';
+      return 'Pexels returned HTTP ${res.statusCode}.';
+    } catch (_) {
+      return 'Network error while verifying Pexels API key.';
+    }
+  }
+
+  /// Pure Pexels API v1 portrait search with total_results pagination & caching
+  static Future<PexelsFetchResponse> fetchPhotos({
     required String query,
     required String categoryLabel,
     int page = 1,
     bool randomDiscovery = false,
+    bool forceRefresh = false,
   }) async {
-    final resolvedPage = randomDiscovery ? _random.nextInt(35) + 1 : page;
+    final cleanQuery =
+        query.trim().isEmpty ? 'dark aesthetic portrait' : query.trim();
+    final requestedPage = randomDiscovery ? _random.nextInt(35) + 1 : page;
+    final cacheKey = '$cleanQuery|p$requestedPage';
+
+    if (!randomDiscovery &&
+        !forceRefresh &&
+        _memoryCache.containsKey(cacheKey)) {
+      return _memoryCache[cacheKey]!;
+    }
+
     final apiKey = await getApiKey();
 
-    if (apiKey.isEmpty || apiKey == defaultApiKey) {
-      return _getFallbacksForCategory(categoryLabel, resolvedPage);
-    }
-
-    final uri = Uri.parse(
-      'https://api.pexels.com/v1/search?query=${Uri.encodeComponent(query)}&per_page=20&page=$resolvedPage',
-    );
-
     try {
-      final response = await http
-          .get(uri, headers: {'Authorization': apiKey})
-          .timeout(const Duration(seconds: 12));
+      final uri = Uri.https('api.pexels.com', '/v1/search', {
+        'query': cleanQuery,
+        'page': '$requestedPage',
+        'per_page': '$pageSize',
+        'orientation': 'portrait',
+      });
 
-      if (response.statusCode == 200) {
-        final decoded = json.decode(response.body) as Map<String, dynamic>;
-        final photos = (decoded['photos'] as List<dynamic>?) ?? [];
-        if (photos.isNotEmpty) {
-          return photos
-              .map(
-                (item) => WallpaperItem.fromPexelsJson(
-                  item as Map<String, dynamic>,
-                  category: categoryLabel,
-                ),
-              )
-              .where((w) => w.large2xUrl.isNotEmpty)
-              .toList();
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': apiKey},
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode != 200) {
+        return PexelsFetchResponse(
+          items: const [],
+          page: requestedPage,
+          totalPages: requestedPage,
+          totalResults: 0,
+          error: 'Pexels returned HTTP ${response.statusCode}.',
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic> || decoded['photos'] is! List) {
+        return PexelsFetchResponse(
+          items: const [],
+          page: requestedPage,
+          totalPages: requestedPage,
+          totalResults: 0,
+          error: 'Unexpected Pexels API response format.',
+        );
+      }
+
+      final results = <WallpaperItem>[];
+      for (final raw in decoded['photos'] as List<dynamic>) {
+        if (raw is Map) {
+          final item = WallpaperItem.fromPexelsJson(
+            Map<String, dynamic>.from(raw),
+            category: categoryLabel,
+          );
+          if (item.large2xUrl.isNotEmpty) {
+            results.add(item);
+          }
         }
       }
-    } catch (_) {
-      // Offline or API error: seamlessly serve Unsplash fallback gallery
-    }
 
-    return _getFallbacksForCategory(categoryLabel, resolvedPage);
-  }
+      final totalResults = (decoded['total_results'] as num?)?.toInt() ?? 0;
+      final calculatedTotalPages = (totalResults / pageSize).ceil();
+      final totalPages =
+          calculatedTotalPages > 0 ? calculatedTotalPages : requestedPage;
 
-  static List<WallpaperItem> _getFallbacksForCategory(String category, int page) {
-    List<WallpaperItem> filtered;
-    if (category == 'All' || category.isEmpty) {
-      filtered = List<WallpaperItem>.from(_fallbackWallpapers);
-    } else {
-      filtered = _fallbackWallpapers
-          .where((w) => w.category.toLowerCase().contains(category.toLowerCase()))
-          .toList();
-      if (filtered.length < 4) {
-        filtered = [
-          ...filtered,
-          ..._fallbackWallpapers.where((w) => !filtered.contains(w)),
-        ];
+      final result = PexelsFetchResponse(
+        items: results,
+        page: requestedPage,
+        totalPages: totalPages,
+        totalResults: totalResults,
+      );
+
+      if (!randomDiscovery && results.isNotEmpty) {
+        _memoryCache[cacheKey] = result;
       }
+      return result;
+    } catch (e) {
+      return PexelsFetchResponse(
+        items: const [],
+        page: requestedPage,
+        totalPages: requestedPage,
+        totalResults: 0,
+        error: e.toString().replaceFirst('Exception: ', ''),
+      );
     }
-
-    if (page > 1) {
-      final offset = (page * 3) % filtered.length;
-      final rotated = [
-        ...filtered.sublist(offset),
-        ...filtered.sublist(0, offset),
-      ];
-      return rotated
-          .map(
-            (w) => WallpaperItem(
-              id: '${w.id}_p$page',
-              title: w.title,
-              category: w.category,
-              photographer: w.photographer,
-              large2xUrl: w.large2xUrl,
-              portraitUrl: w.portraitUrl,
-              mediumUrl: w.mediumUrl,
-            ),
-          )
-          .toList();
-    }
-
-    return filtered;
   }
-
-  static WallpaperItem get featuredHero => _fallbackWallpapers.first;
 }
